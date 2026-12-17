@@ -41,13 +41,20 @@ jobs:
           # 移动生成的压缩包到根目录方便上传
           mv dist/pm2-v*.tar.gz ./pm2-portable.tar.gz
 
+      - name: Install ldid
+        # pkg 在 Linux 上交叉构建 macOS arm64 时，用 ldid 做 ad-hoc 签名；未签名的 arm64 二进制无法在 Apple Silicon 上运行
+        run: |
+          curl -fsSL -o ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_linux_x86_64
+          echo "d7d8c8b06ec913b2778e3e2e0306b5383e83fafe994a3f8acf25f4a525e2a9e9  ldid" | sha256sum -c -
+          sudo install -m 0755 ldid /usr/local/bin/ldid
+
       - name: Build Single Binaries (pkg)
         run: |
-          npx pkg . --out-path ./binaries
-          # 重命名以便识别
-          mv binaries/pm2-linux binaries/pm2-linux-x64
-          mv binaries/pm2-macos binaries/pm2-macos-x64
-          mv binaries/pm2-win.exe binaries/pm2-win-x64.exe
+          # 交叉构建 arm64 时无法在 x64 runner 上生成 bytecode，直接打包源码，否则依赖文件会丢失
+          npx pkg . --no-bytecode --public --public-packages "*" --out-path ./binaries
+          ls -l binaries
+          test -f binaries/pm2-linux-x64 && test -f binaries/pm2-win-x64.exe
+          file binaries/pm2-macos-arm64 | grep -q arm64
 
       - name: Create GitHub Release
         id: create_release
@@ -60,7 +67,7 @@ jobs:
           files: |
             pm2-portable.tar.gz
             binaries/pm2-linux-x64
-            binaries/pm2-macos-x64
+            binaries/pm2-macos-arm64
             binaries/pm2-win-x64.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
